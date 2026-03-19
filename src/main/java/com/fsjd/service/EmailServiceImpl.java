@@ -1,7 +1,6 @@
 package com.fsjd.service;
 
 import com.fsjd.model.EmailModel;
-import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,6 +9,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
+import java.util.Arrays;
 
 @Service
 @RequiredArgsConstructor
@@ -26,25 +26,57 @@ public class EmailServiceImpl implements IEmailService {
         try {
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true);
 
-            helper.setTo(emailModel.getTo());
-            helper.setCc(emailModel.getCc());
-            helper.setSubject(emailModel.getSubject());
-            helper.setText(emailModel.getBody());
+            //  TO (single + multiple)
+            helper.setTo(parseEmails(emailModel.getTo()));
 
-            if (emailModel.getAttachment() != null) {
+            //  CC
+            String[] cc = parseEmails(emailModel.getCc());
+            if (cc != null) {
+                helper.setCc(cc);
+            }
+
+            //  BCC
+            String[] bcc = parseEmails(emailModel.getBcc());
+            if (bcc != null) {
+                helper.setBcc(bcc);
+            }
+
+            // Subject & Body
+            helper.setSubject(emailModel.getSubject() != null ? emailModel.getSubject() : "");
+            helper.setText(emailModel.getBody() != null ? emailModel.getBody() : "", true);
+
+            // Attachment
+            if (emailModel.getAttachment() != null && !emailModel.getAttachment().isEmpty()) {
+
                 File file = new File(emailModel.getAttachment());
 
                 if (!file.exists()) {
+                    log.error("File not found: {}", file.getAbsolutePath());
                     throw new RuntimeException("File not found: " + file.getAbsolutePath());
                 }
 
-                    helper.addAttachment(file.getName(), file);
+                helper.addAttachment(file.getName(), file);
             }
 
             javaMailSender.send(mimeMessage);
 
-        } catch (MessagingException e) {
+            log.info("Email sent successfully to: {}", emailModel.getTo());
+
+        } catch (Exception e) {
+            log.error("Error while sending email", e);
             throw new RuntimeException("Failed to send email", e);
         }
+    }
+
+    // Utility method (handles single + multiple emails)
+    private String[] parseEmails(String emails) {
+        if (emails == null || emails.trim().isEmpty()) {
+            return null;
+        }
+
+        return Arrays.stream(emails.split(","))
+                .map(String::trim)
+                .filter(e -> !e.isEmpty())
+                .toArray(String[]::new);
     }
 }

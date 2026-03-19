@@ -15,6 +15,8 @@ public class EmailModel {
 
     private String cc;
 
+    private String bcc;
+
     private String subject;
 
     private String body;
